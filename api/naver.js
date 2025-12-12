@@ -7,7 +7,8 @@ module.exports.default = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (req.method === 'OPTIONS') {
-    return res.status(200).end();
+    res.writeHead(200);
+    return res.end();
   }
 
   const { query, category = 'all', sort = 'sim', start = 1, display = 20 } = req.query;
@@ -18,10 +19,13 @@ module.exports.default = async function handler(req, res) {
 
   if (!clientId || !clientSecret) {
     console.error('네이버 API 키가 설정되지 않았습니다.');
-    return res.status(500).json({ 
+    res.writeHead(500, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ 
+      success: false,
       error: '네이버 API 키가 설정되지 않았습니다.',
-      message: 'Vercel 환경변수를 확인해주세요.'
-    });
+      message: '환경변수를 확인해주세요.',
+      items: []
+    }));
   }
 
   try {
@@ -70,7 +74,8 @@ module.exports.default = async function handler(req, res) {
 
     console.log(`네이버 API 성공: ${items.length}개 상품 조회`);
 
-    res.status(200).json({
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
       success: true,
       total: response.data.total,
       start: response.data.start,
@@ -78,7 +83,7 @@ module.exports.default = async function handler(req, res) {
       items: items,
       category: category,
       query: searchQuery
-    });
+    }));
 
   } catch (error) {
     console.error('네이버 API 호출 실패:', error.message);
@@ -91,10 +96,12 @@ module.exports.default = async function handler(req, res) {
       errorMessage = 'API 호출 시간 초과';
     }
 
-    res.status(500).json({
+    res.writeHead(500, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
       success: false,
       error: errorMessage,
-      details: error.message
-    });
+      details: error.message,
+      items: []
+    }));
   }
 };

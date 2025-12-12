@@ -116,6 +116,55 @@ body {
     text-align: center;
     font-size: 0.9rem;
     opacity: 0.9;
+    margin-bottom: 20px;
+}
+
+/* Excel Upload Section */
+.excel-upload-section {
+    margin-top: 24px;
+    padding: 20px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    backdrop-filter: blur(10px);
+}
+
+.upload-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.upload-label {
+    font-size: 1rem;
+    font-weight: 600;
+    color: white;
+}
+
+.upload-btn {
+    padding: 14px 28px;
+    font-size: 1rem;
+    font-weight: 600;
+    border: 2px solid white;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.2);
+    color: white;
+    cursor: pointer;
+    transition: all 0.3s;
+    backdrop-filter: blur(10px);
+}
+
+.upload-btn:hover {
+    background: white;
+    color: var(--primary-color);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+
+.upload-info {
+    font-size: 0.85rem;
+    opacity: 0.9;
+    text-align: center;
 }
 
 /* Main Content */

@@ -2,6 +2,8 @@
 let allProducts = [];
 let currentFilter = 'all';
 let currentSort = 'price-low';
+let isBulkSearch = false;
+let bulkSearchResults = [];
 
 // 페이지 로드 시 초기화
 document.addEventListener('DOMContentLoaded', () => {
@@ -390,6 +392,233 @@ function downloadExcel() {
     document.body.removeChild(link);
     
     console.log('엑셀 다운로드 완료');
+}
+
+// 엑셀 파일 업로드 처리
+async function handleExcelUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    
+    console.log('엑셀 파일 업로드:', file.name);
+    
+    try {
+        showSearchStatus(true, '엑셀 파일을 읽는 중...');
+        hideAllSections();
+        
+        const data = await file.arrayBuffer();
+        const workbook = XLSX.read(data);
+        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+        const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+        
+        // 제품명 추출 (첫 번째 열 또는 '제품명' 컬럼)
+        let productNames = [];
+        
+        // 헤더 확인
+        const headers = jsonData[0];
+        const productColumnIndex = headers.findIndex(h => 
+            h && (h.toString().includes('제품') || h.toString().includes('상품') || h.toString().includes('품명'))
+        );
+        
+        if (productColumnIndex !== -1) {
+            // 헤더가 있는 경우
+            productNames = jsonData.slice(1)
+                .map(row => row[productColumnIndex])
+                .filter(name => name && name.toString().trim());
+        } else {
+            // 헤더가 없는 경우 첫 번째 열 사용
+            productNames = jsonData
+                .map(row => row[0])
+                .filter(name => name && name.toString().trim());
+        }
+        
+        if (productNames.length === 0) {
+            alert('엑셀 파일에서 제품명을 찾을 수 없습니다.\n첫 번째 열에 제품명을 입력하거나 "제품명" 컬럼을 추가해주세요.');
+            showSearchStatus(false);
+            document.getElementById('welcomeScreen').style.display = 'block';
+            return;
+        }
+        
+        console.log(`${productNames.length}개 제품 발견:`, productNames);
+        
+        // 대량 검색 시작
+        await bulkSearch(productNames);
+        
+    } catch (error) {
+        console.error('엑셀 파일 처리 오류:', error);
+        alert('엑셀 파일을 읽는 중 오류가 발생했습니다: ' + error.message);
+        showSearchStatus(false);
+        document.getElementById('welcomeScreen').style.display = 'block';
+    }
+    
+    // 파일 입력 초기화
+    event.target.value = '';
+}
+
+// 대량 검색
+async function bulkSearch(productNames) {
+    isBulkSearch = true;
+    bulkSearchResults = [];
+    
+    showSearchStatus(true, `${productNames.length}개 제품 검색 중... (0/${productNames.length})`);
+    
+    let completed = 0;
+    
+    for (const productName of productNames) {
+        try {
+            const query = productName.toString().trim();
+            console.log(`검색 중: ${query} (${completed + 1}/${productNames.length})`);
+            
+            showSearchStatus(true, `${productNames.length}개 제품 검색 중... (${completed}/${productNames.length}) - "${query}"`);
+            
+            // 각 플랫폼에서 검색
+            const results = await Promise.allSettled([
+                searchNaver(query),
+                searchCoupang(query),
+                searchGmarket(query),
+                search11st(query)
+            ]);
+            
+            // 결과 합치기
+            let products = [];
+            results.forEach((result) => {
+                if (result.status === 'fulfilled' && result.value) {
+                    products = products.concat(result.value);
+                }
+            });
+            
+            // 최저가 찾기
+            if (products.length > 0) {
+                const sortedProducts = products.sort((a, b) => a.price - b.price);
+                const lowestPrice = sortedProducts[0];
+                
+                bulkSearchResults.push({
+                    productName: query,
+                    lowestPrice: lowestPrice.price,
+                    platform: lowestPrice.platformName,
+                    link: lowestPrice.link,
+                    title: lowestPrice.title,
+                    allProducts: products
+                });
+            } else {
+                bulkSearchResults.push({
+                    productName: query,
+                    lowestPrice: null,
+                    platform: '검색 결과 없음',
+                    link: '',
+                    title: '',
+                    allProducts: []
+                });
+            }
+            
+            completed++;
+            
+            // 검색 속도 제어 (서버 부하 방지)
+            await new Promise(resolve => setTimeout(resolve, 500));
+            
+        } catch (error) {
+            console.error(`"${productName}" 검색 오류:`, error);
+            bulkSearchResults.push({
+                productName: productName,
+                lowestPrice: null,
+                platform: '오류',
+                link: '',
+                title: error.message,
+                allProducts: []
+            });
+            completed++;
+        }
+    }
+    
+    showSearchStatus(false);
+    
+    // 대량 검색 결과 표시
+    showBulkSearchResults();
+}
+
+// 대량 검색 결과 표시
+function showBulkSearchResults() {
+    hideAllSections();
+    
+    document.getElementById('resultsContainer').style.display = 'block';
+    
+    const grid = document.getElementById('productsGrid');
+    grid.innerHTML = `
+        <div style="grid-column: 1/-1; margin-bottom: 20px;">
+            <div style="background: white; padding: 24px; border-radius: 12px; box-shadow: var(--shadow);">
+                <h2 style="margin-bottom: 16px; color: var(--text-primary);">
+                    📊 대량 검색 결과 (${bulkSearchResults.length}개 제품)
+                </h2>
+                <button class="excel-btn" onclick="downloadBulkResults()" style="margin-bottom: 16px;">
+                    📥 전체 결과 엑셀 다운로드
+                </button>
+                <div style="overflow-x: auto;">
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <thead>
+                            <tr style="background: var(--bg-color);">
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--border-color);">순번</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--border-color);">검색어</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--border-color);">최저가</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--border-color);">플랫폼</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid var(--border-color);">링크</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${bulkSearchResults.map((result, index) => `
+                                <tr style="border-bottom: 1px solid var(--border-color);">
+                                    <td style="padding: 12px;">${index + 1}</td>
+                                    <td style="padding: 12px; font-weight: 600;">${result.productName}</td>
+                                    <td style="padding: 12px; color: var(--primary-color); font-weight: 700;">
+                                        ${result.lowestPrice ? formatPrice(result.lowestPrice) : '검색 결과 없음'}
+                                    </td>
+                                    <td style="padding: 12px;">${result.platform}</td>
+                                    <td style="padding: 12px;">
+                                        ${result.link ? `<a href="${result.link}" target="_blank" style="color: var(--primary-color); text-decoration: none;">🔗 상품 보기</a>` : '-'}
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+// 대량 검색 결과 엑셀 다운로드
+function downloadBulkResults() {
+    if (bulkSearchResults.length === 0) {
+        alert('다운로드할 데이터가 없습니다');
+        return;
+    }
+    
+    const headers = ['순번', '검색어', '최저가', '최저가 플랫폼', '상품명', '링크'];
+    const rows = bulkSearchResults.map((result, index) => [
+        index + 1,
+        result.productName,
+        result.lowestPrice || '검색 결과 없음',
+        result.platform,
+        result.title.replace(/,/g, ' '),
+        result.link
+    ]);
+    
+    let csvContent = '\uFEFF'; // UTF-8 BOM
+    csvContent += headers.join(',') + '\n';
+    csvContent += rows.map(row => row.join(',')).join('\n');
+    
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    
+    const date = new Date().toISOString().split('T')[0];
+    link.setAttribute('href', url);
+    link.setAttribute('download', `플레이지_대량검색_${date}.csv`);
+    link.style.visibility = 'hidden';
+    
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    console.log('대량 검색 결과 다운로드 완료');
 }
 
 // 디버깅용 콘솔 로그
