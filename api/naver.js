@@ -1,6 +1,6 @@
 const axios = require('axios');
 
-export default async function handler(req, res) {
+module.exports.default = async function handler(req, res) {
   // CORS 헤더 설정
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -10,7 +10,7 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  const { query, category = 'all', sort = 'sim', start = 1, display = 50 } = req.query;
+  const { query, category = 'all', sort = 'sim', start = 1, display = 20 } = req.query;
   
   // 환경변수 확인
   const clientId = process.env.NAVER_CLIENT_ID;
@@ -97,4 +97,4 @@ export default async function handler(req, res) {
       details: error.message
     });
   }
-}
+};
